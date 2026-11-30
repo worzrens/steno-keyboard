@@ -1,43 +1,50 @@
 """2D layout of the split-angle steno board (units: mm, y points away from you).
 
-Asterisk-style arrangement with MX switches: number bars, merged S, tall '*'.
+Asterisk-style arrangement: merged S, tall '*', '#' on a
+third thumb key.
 A 0.91" OLED sits on top of the Feather (dashed) between the halves, and the
-case is cut back into a V at both the back and the front.
+case is cut back into a V at both the back and the front, with the screen and
+the touchpad standing out between two pairs of notches.
 Writes layout.svg (true size, print at 100 %) and layout.png (preview).
 """
 import math
 
 from PIL import Image, ImageDraw, ImageFont
 
+from switches import S as SPEC
+
 # ---- parameters -------------------------------------------------------------
 PITCH = 19.0            # switch centre to centre
 CAP = 18.0              # keycap width, and depth of a normal key
 ANGLE = 25.0            # rotation of each half, degrees
 HALF_OFFSET = 27.5      # each '*' column centre to the middle of the board
-BAR_RISE = 17.0         # top finger row to number bar, switch centre to centre
-BAR_DEPTH = 12.0        # number bar keycap depth
+BACK_MIDDLE = 36.5      # sets how far back the middle reaches, for screen and board
 THUMB_DROP = 30.0       # bottom finger row to thumb row, centre to centre
 THUMB_DEPTH = 22.0      # thumb keycap depth
+CORNER = 2.0            # keycap corners
+ROUND_END = 8.0         # lower corners of the bottom-row and thumb keys
+BOTTOM_TAIL = 3.0       # bottom-row caps reach this far below the usual size, so
+                        # that their round ends start lower
 BOARD = (22.9, 50.8)    # Feather nRF52840 Express, width x length
-BATTERY = (30.0, 20.0)  # Li-Po 502030, 250 mAh: 20 x 30 x 5 as listed
-BATTERY_AT = (85.0, -5.0, 25.0)  # x, y, degrees: between G and U
+BATTERY = (40.0, 20.0)  # Li-Po 902040, 700 mAh: 20 x 40 x 9 as listed
+BATTERY_AT = (0.0, 3.5, 90.0)  # x, y, degrees: under the Feather
 SCREEN = (12.0, 38.0)   # 0.91in OLED module, long side front to back
 WINDOW = (6.5, 23.0)    # visible opening, approximate: measure the module
-SWITCH = 15.6           # switch body below the plate
-STABILISED = (16.0, 32.0)  # 2u switch with stabilisers, assumed footprint
+SWITCH = SPEC["body"]   # widest part of a switch
 EDGE = 4.0              # case edge beyond keycaps
 WALL = 1.8              # case edge to the USB end of the board (case wall + gap)
-USB_FLAT = 14.0         # flat at the bottom of the back V, for the USB opening
+TAB_HALF = 14.5         # half width of the screen end between the two back notches
+TAB_ROUND = 3.5         # its corners
+FRONT_FILLET = 8.0      # inside corner where the front edge turns beside the thumbs
+NOTCH_TOP = -25.0       # how far back the cut between thumbs and touchpad reaches
+NOTCH_ROUND = 4.0       # rounding at the end of that cut
 
 # columns, left to right. One legend = merged 2u key, two = top and bottom keys
 LEFT = [("S",), ("T", "K"), ("P", "W"), ("H", "R"), ("*",)]
 RIGHT = [("*",), ("F", "R"), ("P", "B"), ("L", "G"), ("T", "S"), ("D", "Z")]
-# centres of the two 2u number-bar segments, in column units
-LEFT_BAR = (0.5, 2.5)
-RIGHT_BAR = (1.5, 3.5)
 # thumbs: (legend, column position within the half)
-LEFT_THUMBS = [("A", 2.65), ("O", 3.70)]
-RIGHT_THUMBS = [("E", 0.30), ("U", 1.35)]
+LEFT_THUMBS = [("#", 1.60), ("A", 2.65), ("O", 3.70)]
+RIGHT_THUMBS = [("E", 0.30), ("U", 1.35), ("#", 2.40)]
 
 
 def rect(cx, cy, w, h, deg=0.0):
@@ -53,43 +60,51 @@ def turn(x, y, inner_x, deg):
     return inner_x + x * c - y * s, x * s + y * c
 
 
-def cap_shape(key):
-    """Outline to draw: keys at the bottom of a column get a round end."""
-    c, s = math.cos(math.radians(key["deg"])), math.sin(math.radians(key["deg"]))
+def cap_outline(key):
+    """Keycap outline in the key's own frame, anticlockwise from the right side.
+
+    Keys at the bottom of a column have a round lower end. "tail" lengthens a
+    cap downwards without moving its switch.
+    """
     w, h = key["w"] / 2, key["h"] / 2
-    if key["round"]:
-        r = 8.0
-        pts = [(w, h), (-w, h)]
-        for cx, start in ((-w + r, 180), (w - r, 270)):
-            for step in range(10):
-                a = math.radians(start + step * 10)
-                pts.append((cx + r * math.cos(a), -h + r + r * math.sin(a)))
-    else:
-        pts = [(w, h), (-w, h), (-w, -h), (w, -h)]
+    low = ROUND_END if key["round"] else CORNER
+    points = []
+    for cx, cy, r, first in ((w - CORNER, h - CORNER, CORNER, 0),
+                             (-w + CORNER, h - CORNER, CORNER, 90),
+                             (-w + low, -h - key["tail"] + low, low, 180),
+                             (w - low, -h - key["tail"] + low, low, 270)):
+        points += arc(cx, cy, r, first, first + 90, 9)
+    return points
+
+
+def cap_shape(key):
+    """The keycap outline where it sits on the board."""
+    c, s = math.cos(math.radians(key["deg"])), math.sin(math.radians(key["deg"]))
     x0, y0 = key["pos"]
-    return [(x0 + x * c - y * s, y0 + x * s + y * c) for x, y in pts]
+    return [(x0 + x * c - y * s, y0 + x * s + y * c) for x, y in cap_outline(key)]
 
 
-def half(columns, bar, thumbs, inner_col, inner_x, deg):
+def half(columns, thumbs, inner_col, inner_x, deg):
     """Keys of one half, rotated about the centre of its '*' column."""
 
-    def key(legend, col, y, w=CAP, h=CAP, round_end=False):
+    def key(legend, col, y, w=CAP, h=CAP, round_end=False, tail=0.0):
         pos = turn((col - inner_col) * PITCH, y, inner_x, deg)
         return {"legend": legend, "pos": pos, "w": w, "h": h, "deg": deg,
-                "round": round_end, "stab": max(w, h) >= CAP + PITCH}
+                "round": round_end, "tail": tail,
+                "pair": h >= CAP + PITCH}               # pair: on two switches
 
     keys = []
     for i, column in enumerate(columns):
         if len(column) == 1:
-            keys.append(key(column[0], i, 0, h=CAP + PITCH, round_end=True))
+            keys.append(key(column[0], i, 0, h=CAP + PITCH, round_end=True,
+                            tail=BOTTOM_TAIL))
         else:
             keys.append(key(column[0], i, PITCH / 2))
-            keys.append(key(column[1], i, -PITCH / 2, round_end=True))
-    for col in bar:
-        keys.append(key("#", col, PITCH / 2 + BAR_RISE,
-                        w=CAP + PITCH, h=BAR_DEPTH))
+            keys.append(key(column[1], i, -PITCH / 2, round_end=True,
+                            tail=BOTTOM_TAIL))
     for legend, col in thumbs:
-        keys.append(key(legend, col, -PITCH / 2 - THUMB_DROP, h=THUMB_DEPTH))
+        keys.append(key(legend, col, -PITCH / 2 - THUMB_DROP, h=THUMB_DEPTH,
+                        round_end=True))
     return keys
 
 
@@ -106,21 +121,57 @@ def gap(a, b):
     return best
 
 
+def near(shape, others, margin):
+    """False when no shape in `others` can be closer than `margin` to `shape`."""
+    cx = sum(x for x, _ in shape) / len(shape)
+    cy = sum(y for _, y in shape) / len(shape)
+    reach = max(math.hypot(x - cx, y - cy) for x, y in shape) + margin
+    for centre, radius, other in others:
+        if math.hypot(centre[0] - cx, centre[1] - cy) < reach + radius \
+                and gap(shape, other) < margin:
+            return True
+    return False
+
+
+def indexed(shapes):
+    """Shapes with their centre and radius, ready for near()."""
+    out = []
+    for shape in shapes:
+        centre = (sum(x for x, _ in shape) / len(shape),
+                  sum(y for _, y in shape) / len(shape))
+        out.append((centre, max(math.dist(centre, p) for p in shape), shape))
+    return out
+
+
 def box(key):
-    return rect(*key["pos"], key["w"], key["h"], key["deg"])
+    """The rectangle around a keycap."""
+    x, y = key["pos"]
+    half_tail = key["tail"] / 2
+    a = math.radians(key["deg"])
+    return rect(x + half_tail * math.sin(a), y - half_tail * math.cos(a),
+                key["w"], key["h"] + key["tail"], key["deg"])
 
 
 def keys_at(offset):
-    return (half(LEFT, LEFT_BAR, LEFT_THUMBS, len(LEFT) - 1, -offset, -ANGLE)
-            + half(RIGHT, RIGHT_BAR, RIGHT_THUMBS, 0, offset, ANGLE))
+    return (half(LEFT, LEFT_THUMBS, len(LEFT) - 1, -offset, -ANGLE)
+            + half(RIGHT, RIGHT_THUMBS, 0, offset, ANGLE))
+
+
+def switches(key):
+    """Centres of the switches under a key."""
+    if key["pair"]:         # one tall cap on two switches, wired as one
+        along = [(0.0, -PITCH / 2), (0.0, PITCH / 2)]
+    else:
+        along = [(0.0, 0.0)]
+    x, y = key["pos"]
+    c, s = math.cos(math.radians(key["deg"])), math.sin(math.radians(key["deg"]))
+    return [(x + u * c - v * s, y + u * s + v * c) for u, v in along]
 
 
 def body(key):
-    """Space the switch (and stabilisers) takes up below the plate."""
-    w, h = SWITCH, SWITCH
-    if key["stab"]:
-        w, h = STABILISED if key["h"] > key["w"] else STABILISED[::-1]
-    return rect(*key["pos"], w, h, key["deg"])
+    """Space the switch or switches of a key take up under the plate."""
+    h = SWITCH + (PITCH if key["pair"] else 0)
+    return rect(*key["pos"], SWITCH, h, key["deg"])
 
 
 def screen_spot(keys, edge, board):
@@ -153,32 +204,109 @@ def hull_chains(points, radius):
     return chain(pts), chain(pts[::-1])
 
 
-def case_outline(offset, keys):
-    """Convex outline with a V cut into the back and front. Also places the board."""
-    lower, upper = hull_chains([p for k in keys for p in box(k)], EDGE)
+def back(offset):
+    """The back edge: how far the screen end reaches, and where its notches end.
 
-    # back: follow the top of the number bars down to a short flat in the middle
-    bar_x = (LEFT_BAR[0] - (len(LEFT) - 1)) * PITCH - (CAP + PITCH) / 2
-    bar_y = PITCH / 2 + BAR_RISE + BAR_DEPTH / 2 + EDGE
-    ax, ay = turn(bar_x, bar_y, -offset, -ANGLE)
-    bx, by = turn(0, bar_y, -offset, -ANGLE)
-    notch_y = ay + (by - ay) * (-USB_FLAT / 2 - ax) / (bx - ax)
-    upper = ([p for p in upper if p[0] > -ax]
-             + [(-ax, ay), (USB_FLAT / 2, notch_y), (-USB_FLAT / 2, notch_y), (ax, ay)]
+    Also a function giving the height at `x` of the left half's straight edge.
+    """
+    def along(y, x):
+        """Height at `x` of the left half's line `y` behind its '*' column."""
+        (x1, y1), (x2, y2) = (turn(u, y, -offset, -ANGLE) for u in (-100.0, 0.0))
+        return y1 + (y2 - y1) * (x - x1) / (x2 - x1)
+
+    top = along(BACK_MIDDLE, -7.0)          # room for the screen and the board
+    notch = along(PITCH / 2 + CAP / 2 + EDGE, -TAB_HALF)
+    return top, notch
+
+
+def case_outline(offset, keys):
+    """Case outline: notches beside the screen end, trimmed to the keys elsewhere.
+
+    Also places the board.
+    """
+    # the edge runs EDGE outside the keycaps, so its corners follow theirs
+    _, upper = hull_chains([p for k in keys for p in cap_shape(k)], EDGE)
+
+    # back: follow the top finger row in to a notch, round the screen end
+    top, notch = back(offset)
+    end_x = -(len(LEFT) - 1) * PITCH - CAP / 2 + CORNER
+    ax, ay = turn(end_x, PITCH / 2 + CAP / 2 + EDGE, -offset, -ANGLE)
+    corner = (-TAB_HALF, notch)
+    run = math.dist((ax, ay), corner)
+    start = [c + (a - c) * NOTCH_ROUND / run for a, c in zip((ax, ay), corner)]
+    finish = (corner[0], corner[1] + NOTCH_ROUND)
+    bend = [tuple((1 - t) ** 2 * s + 2 * (1 - t) * t * c + t * t * e
+                  for s, c, e in zip(start, corner, finish))
+            for t in (i / 6 for i in range(7))]
+    inset = TAB_HALF - TAB_ROUND
+    upper = ([p for p in upper if p[0] > -ax] + [(-ax, ay)]
+             + [(-x, y) for x, y in bend]
+             + arc(inset, top - TAB_ROUND, TAB_ROUND, 0, 90)
+             + arc(-inset, top - TAB_ROUND, TAB_ROUND, 90, 180)
+             + bend[::-1] + [(ax, ay)]
              + [p for p in upper if p[0] < ax])
 
-    board = rect(0, notch_y - WALL - BOARD[1] / 2, *BOARD)
+    board = rect(0, top - WALL - BOARD[1] / 2, *BOARD)
 
-    # front: from the inner corner of each thumb cluster up to a point
-    thumb_x = (LEFT_THUMBS[-1][1] - (len(LEFT) - 1)) * PITCH + CAP / 2
-    thumb_y = -PITCH / 2 - THUMB_DROP - THUMB_DEPTH / 2 - EDGE
-    cx, cy = turn(thumb_x, thumb_y, -offset, -ANGLE)
-    stars = [y for k in keys if k["legend"] == "*" for _, y in box(k)]
-    apex = min(min(stars), min(y for _, y in board)) - EDGE
-    lower = ([p for p in lower if p[0] < cx]
-             + [(cx, cy), (0.0, apex), (-cx, cy)]
-             + [p for p in lower if p[0] > -cx])
-    return lower + upper, board
+    # front: hug the bottom row, drop round each thumb cluster, come back beside
+    # the touchpad and meet in the middle (the touchpad deck is added in 3D)
+    apex_stars = [y for k in keys if k["legend"] == "*" for _, y in box(k)]
+    apex = min(min(apex_stars), min(y for _, y in board)) - EDGE
+    left = front_side(offset, -1)
+    right = front_side(offset, 1)
+    lower = left + [(0.0, apex)] + right[::-1]
+    joined = lower + upper
+    edge = [p for i, p in enumerate(joined) if math.dist(p, joined[i - 1]) > 0.05]
+    return edge, board
+
+
+def arc(cx, cy, radius, first, last, steps=8):
+    return [(cx + radius * math.cos(math.radians(first + (last - first) * i / steps)),
+             cy + radius * math.sin(math.radians(first + (last - first) * i / steps)))
+            for i in range(steps + 1)]
+
+
+def front_side(offset, side):
+    """Front edge of one half, from its outer corner round the thumbs to the end
+    of the cut between them and the touchpad.
+
+    side = -1 left, +1 right. Worked out in the half's own frame for the right
+    hand and mirrored for the left.
+    """
+    columns, thumbs = (LEFT, LEFT_THUMBS) if side < 0 else (RIGHT, RIGHT_THUMBS)
+    inner_col = len(LEFT) - 1 if side < 0 else 0
+    cols = [(c - inner_col) * PITCH * side for _, c in thumbs]  # outward positive
+    outer_key = (len(columns) - 1) * PITCH + CAP / 2
+    thumb_outer = max(cols) + CAP / 2
+    thumb_inner = min(cols) - CAP / 2
+    row = -PITCH / 2 - CAP / 2 - BOTTOM_TAIL                 # under the bottom row
+    low = -PITCH / 2 - THUMB_DROP - THUMB_DEPTH / 2          # under the thumbs
+    beside = thumb_outer + EDGE
+    r = FRONT_FILLET
+    # arcs share their centres with the rounded corners of the keycaps
+    points = (arc(outer_key - ROUND_END, row + ROUND_END, ROUND_END + EDGE,
+                  -ANGLE, -90, 12)
+              + arc(beside + r, row - EDGE - r, r, 90, 180)
+              + arc(thumb_outer - ROUND_END, low + ROUND_END, ROUND_END + EDGE,
+                    0, -90, 12)
+              + arc(thumb_inner + ROUND_END, low + ROUND_END, ROUND_END + EDGE,
+                    -90, -180, 12))
+
+    def place(x, y):
+        return turn(side * x, y, side * offset, side * ANGLE)
+
+    # back along the inner side of the thumb keys, then round towards the middle
+    x = thumb_inner - EDGE
+    a = math.radians(ANGLE)
+    corner = place(x, (NOTCH_TOP - x * math.sin(a)) / math.cos(a))
+    below = place(x, low + ROUND_END)
+    run = math.dist(below, corner)
+    start = [c + (b - c) * NOTCH_ROUND / run for b, c in zip(below, corner)]
+    end = (corner[0] - side * NOTCH_ROUND, corner[1])
+    bend = [tuple((1 - t) ** 2 * s + 2 * (1 - t) * t * c + t * t * e
+                  for s, c, e in zip(start, corner, end))
+            for t in (i / 6 for i in range(7))]
+    return [place(*p) for p in points] + bend
 
 
 def edge_clearance(shape, edge):
@@ -272,18 +400,18 @@ def main():
     img.save("layout.png")
 
     polys = [box(k) for k in keys]
+    shapes = [cap_shape(k) for k in keys]
     xs, ys = zip(*edge)
     print(f"case outline about {max(xs) - min(xs):.0f} x {max(ys) - min(ys):.0f} mm")
-    print(f"keys {len(keys)}, stabilised 2u keys {sum(k['stab'] for k in keys)}")
+    print(f"keys {len(keys)}, on two switches {sum(k['pair'] for k in keys)}, "
+          f"{SPEC['label']} switches {sum(len(switches(k)) for k in keys)}")
     print("smallest keycap gap %.2f mm" % min(
         gap(a, b) for i, a in enumerate(polys) for b in polys[i + 1:]))
     print("smallest keycap-to-case-edge distance %.2f mm" % min(
-        edge_clearance(p, edge) for p in polys))
+        edge_clearance(p, edge) for p in shapes))
     print("board to case edge %.2f mm, battery to case edge %.2f mm" % (
         edge_clearance(board, edge), edge_clearance(battery, edge)))
     print("Feather to nearest switch %.2f mm" % min(gap(board, body(k)) for k in keys))
-    print("battery to nearest switch %.2f mm, to Feather %.2f mm" % (
-        min(gap(battery, body(k)) for k in keys), gap(battery, board)))
     print("screen to nearest keycap %.2f mm, to case edge %.2f mm" % (
         min(gap(screen, p) for p in polys), edge_clearance(screen, edge)))
 

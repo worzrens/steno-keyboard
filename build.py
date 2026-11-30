@@ -23,8 +23,9 @@ SNAPSHOTS = sorted(INSTALLS.glob("snapshot-*/*/openscad.com"))
 OPENSCAD = os.environ.get("OPENSCAD") or str(
     SNAPSHOTS[-1] if SNAPSHOTS else INSTALLS / "openscad-2021.01" / "openscad.com")
 COUPONS = ["coupon_plate", "coupon_board"]
-PARTS = COUPONS + ["top", "lid", "board_left", "board_right"]
-PAIRS = range(1, 15)
+PARTS = COUPONS + ["top_left", "top_right", "top_center", "lid",
+                   "board_left", "board_right"]
+PAIRS = range(1, 20)
 
 
 def render(job):
@@ -32,9 +33,12 @@ def render(job):
     command = [OPENSCAD, "-o", str(output)]
     for define in defines:
         command += ["-D", define]
+    source = "keycaps.scad" if name.startswith("keycaps") else "tent.scad"
     start = time.time()
-    done = subprocess.run(command + ["tent.scad"], cwd=HERE, capture_output=True, text=True)
-    log = done.stdout + done.stderr
+    done = subprocess.run(command + [source], cwd=HERE, capture_output=True, text=True)
+    # OpenSCAD still finds the system fonts when it prints this
+    log = (done.stdout + done.stderr).replace(
+        "Fontconfig error: Cannot load default config file: File not found", "")
     errors = re.findall(r"^.*(?:ERROR|WARNING).*$", log, re.M)
     empty = "top level object is empty" in log
     if name.startswith("pair"):
@@ -54,6 +58,11 @@ def main(what):
     if what in ("all", "parts", "coupon"):
         names = COUPONS if what == "coupon" else PARTS
         jobs += [(n, stl / f"{n}.stl", [f'part="{n}"']) for n in names]
+        jobs += [(f"keycaps_{n}", stl / f"keycaps_{n}.stl", [f'part="{n}"'])
+                 for n in ("pair_test", "fit_test")]
+        if what != "coupon":
+            jobs += [(f"keycaps_{n}", stl / f"keycaps_{n}.stl", [f'part="plate_{n}"'])
+                     for n in ("body", "legend")]
     if what in ("all", "check"):
         jobs += [(f"pair {n}", scratch / f"pair{n}.stl",
                   ['part="check_parts"', f"pair={n}"]) for n in PAIRS]
