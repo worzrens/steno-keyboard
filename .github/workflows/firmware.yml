@@ -41,7 +41,7 @@ jobs:
         if: matrix.variant == 'blinky' || matrix.variant == 'usbhid'
         run: |
           if [ "${{ matrix.variant }}" = blinky ]; then s=zephyr/samples/basic/blinky; else s=zephyr/samples/subsys/usb/hid-keyboard; fi
-          west build -s $s -d build -b adafruit_feather_nrf52840/nrf52840/uf2
+          west build -s $s -d build -b adafruit_feather_nrf52840/nrf52840/uf2 -- -DCONFIG_USE_DT_CODE_PARTITION=y
       - uses: actions/upload-artifact@v4
         with:
           name: steno_keyboard-${{ matrix.variant }}-zmk
