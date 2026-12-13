@@ -76,7 +76,10 @@ seen = set()
 last = set()
 while True:
     now = scan()
+    for cell in sorted(last - now):
+        print("UP %d %d" % cell)
     for cell in sorted(now - last):
+        print("DOWN %d %d" % cell)
         if cell in KEYS:
             seen.add(cell)
             print("OK    %-28s %d/%d" % (KEYS[cell], len(seen), len(KEYS)))
