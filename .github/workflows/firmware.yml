@@ -16,8 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         # lean: the same without sleep, battery reporting and n-key rollover, to find a culprit
-        # blinky, usbhid: plain Zephyr samples for this board, to tell whether ZMK or the board setup is at fault
-        variant: [full, lean, blinky, usbhid]
+        # blinky*: Zephyr's blinky for this board, each variant changing one boot step (firmware/diag/README.md)
+        variant: [full, lean, blinky, blinky-rc, blinky-ldo, blinky-nonreset, blinky-nocdc, blinky-min]
     container: zmkfirmware/zmk-build-arm:stable
     steps:
       - uses: actions/checkout@v4
@@ -37,11 +37,20 @@ jobs:
         run: >
           west build -s zmk/app -d build -b adafruit_feather_nrf52840/nrf52840/uf2
           -- -DZMK_CONFIG="$GITHUB_WORKSPACE/firmware" -DSHIELD=steno_keyboard
-      - name: Build Zephyr sample
-        if: matrix.variant == 'blinky' || matrix.variant == 'usbhid'
+      - name: Build blinky
+        if: startsWith(matrix.variant, 'blinky')
         run: |
-          if [ "${{ matrix.variant }}" = blinky ]; then s=zephyr/samples/basic/blinky; else s=zephyr/samples/subsys/usb/hid-keyboard; fi
-          west build -s $s -d build -b adafruit_feather_nrf52840/nrf52840/uf2 -- -DCONFIG_USE_DT_CODE_PARTITION=y
+          d="$GITHUB_WORKSPACE/firmware/diag"; conf=""; dts=""
+          case "${{ matrix.variant }}" in
+            blinky-rc) conf="$d/rc.conf" ;;
+            blinky-nocdc) conf="$d/nocdc.conf" ;;
+            blinky-ldo) dts="$d/ldo.overlay" ;;
+            blinky-nonreset) dts="$d/nonreset.overlay" ;;
+            blinky-min) conf="$d/rc.conf;$d/nocdc.conf"; dts="$d/ldo.overlay;$d/nonreset.overlay" ;;
+          esac
+          west build -s zephyr/samples/basic/blinky -d build -b adafruit_feather_nrf52840/nrf52840/uf2 -- \
+            -DCONFIG_USE_DT_CODE_PARTITION=y ${conf:+"-DEXTRA_CONF_FILE=$conf"} ${dts:+"-DEXTRA_DTC_OVERLAY_FILE=$dts"}
+          grep -E 'K32SRC_RC|GPIO_AS_PINRESET|CDC_ACM=|USE_DT_CODE' build/zephyr/.config || true
       - uses: actions/upload-artifact@v4
         with:
           name: steno_keyboard-${{ matrix.variant }}-zmk

@@ -1,0 +1,4 @@
+/* Do not write UICR PSELRESET at boot (Zephyr resets the chip after writing it). */
+&uicr {
+    /delete-property/ gpio-as-nreset;
+};
