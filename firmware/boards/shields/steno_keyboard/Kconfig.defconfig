@@ -1,0 +1,7 @@
+if SHIELD_STENO_KEYBOARD
+
+# less than 16 characters
+config ZMK_KEYBOARD_NAME
+    default "Steno"
+
+endif

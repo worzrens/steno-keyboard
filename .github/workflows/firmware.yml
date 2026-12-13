@@ -1,0 +1,16 @@
+name: Build firmware
+
+on:
+  push:
+    paths: ["firmware/**", ".github/workflows/firmware.yml"]
+  pull_request:
+    paths: ["firmware/**", ".github/workflows/firmware.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    # pinned to the same ZMK revision as firmware/west.yml
+    uses: zmkfirmware/zmk/.github/workflows/build-user-config.yml@603bc3c75759ae59ead26d7e772f91157833a2e8
+    with:
+      config_path: firmware
+      build_matrix_path: firmware/build.yaml

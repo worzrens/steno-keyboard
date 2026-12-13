@@ -1,0 +1,12 @@
+manifest:
+  remotes:
+    - name: zmkfirmware
+      url-base: https://github.com/zmkfirmware
+  projects:
+    - name: zmk
+      remote: zmkfirmware
+      # pinned: ZMK's main branch (2026-12-06), Zephyr 4.1. Move it on purpose, not by accident.
+      revision: 603bc3c75759ae59ead26d7e772f91157833a2e8
+      import: app/west.yml
+  self:
+    path: firmware

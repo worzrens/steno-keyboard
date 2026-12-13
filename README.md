@@ -7,31 +7,35 @@ Kailh Choc low-profile version is one setting away.
 ## Switch type
 
 Everything that depends on the switch (plate, socket pockets, heights, wire
-grooves, keycap stems) is in `switches.py`. To change it, set `TYPE` there to
+grooves, keycap stems) is in `scripts/switches.py`. To change it, set `TYPE` there to
 `"mx"` or `"choc"`, then regenerate:
 
 ```powershell
-python tent.py 6
-python keycaps.py
-python build.py
-python wiring_doc.py
-python make_3mf.py
+python scripts/tent.py 6
+python scripts/keycaps.py
+python scripts/build.py
+python scripts/wiring_doc.py
+python scripts/make_3mf.py
 ```
 
-The files in `stl/`, the pictures and the slicer project follow the last run.
+The files in `stls/` and `wiring/` and the slicer project follow the last run.
 
-![Finished look](render.png)
+![Finished look](renders/render.png)
 
-![Exploded view](hotswap_preview.png)
+![Exploded view](renders/hotswap_preview.png)
 
 ## Design
 
 - Layout: one tall `S`, a tall `*` on each half, three thumb keys a side:
   `# A O` / `E U #`. Bottom-row caps are 3 mm longer and, like the thumb caps,
   round at the lower end; the case edge follows those curves.
-- 28 MX switches on 25 keys. The tall `S` and `*` caps each sit on two, wired
-  in parallel, so no stabilisers are needed.
-- MX switches go in turned half round, with their two metal pins towards you.
+- 25 MX switches on 25 keys. Each tall `S` and `*` cap sits on one switch with a
+  2u plate-mount stabiliser (`tall="stab"` in `switches.py`). `"pair"` puts them
+  on two switches in parallel instead, as the Choc version does.
+- MX switches go in with their two metal pins towards you. The three tall keys'
+  switches go the other way, pins away from you.
+- Clip each stabiliser into the plate before the switches, its wire on the side
+  of the neighbouring letter keys.
 - Halves angled 25 degrees apart and sloped 6 degrees down from a flat centre.
 - Centre stack: Li-Po battery, Adafruit Feather nRF52840 Express, 0.91" SSD1306 OLED.
 - The screen at the back and the touchpad at the front stand out between notches.
@@ -44,7 +48,7 @@ The files in `stl/`, the pictures and the slicer project follow the last run.
   under each half (no screws or glue).
 - Azoteq TPS43 touchpad, upright with 43 mm across, flush in the deck.
 
-## Productivity layer (planned firmware)
+## Productivity layer (in the firmware, not yet tried)
 
 The two `#` thumb keys only open this layer; they are not sent as steno keys.
 
@@ -66,7 +70,17 @@ Digits need a place of their own.
 
 ## Files
 
-| File | Purpose |
+| Folder or file | Contents |
+|---|---|
+| `scripts/` | All sources: Python and OpenSCAD |
+| `steno-keyboard.3mf` | Slicer project, one group of parts per plate |
+| `BOM.md` | Parts checklist and bill of materials |
+| `firmware/` | [ZMK firmware](firmware/README.md): config, key map, GitHub build |
+| `stls/` | Printable parts |
+| `wiring/` | [Wiring instructions](wiring/WIRING.md) and pictures |
+| `renders/` | Pictures of the keyboard |
+
+| Script | Purpose |
 |---|---|
 | `switches.py` | The switch type and all that depends on it; writes `switch_data.scad` |
 | `layout.py` | Key, board and outline positions (the unfolded plate) |
@@ -75,47 +89,53 @@ Digits need a place of their own.
 | `build.py` | Renders all parts and runs the fit checks in parallel |
 | `keycaps.py`, `keycaps.scad` | Flat keycaps with inlaid black legends |
 | `wiring.py` | Matrix, controller pins and the wire grooves; checks them |
-| `wiring_doc.py`, `wiring_schematic.py` | Write [WIRING.md](WIRING.md) and its pictures |
-| `stl/` | Current printable parts |
+| `wiring_doc.py`, `wiring_schematic.py` | Write the wiring instructions and pictures |
+| `firmware.py` | Writes the ZMK matrix and key map from `wiring.py` |
+| `draw_test_board.py`, `draw_matrix_board.py` | Wiring pictures of the two test boards |
+| `render_matrix.py` | 3D pictures of the 2 x 2 board: depths in colour, and wired |
 | `make_3mf.py` | Packs the parts into the slicer project |
-| `steno-keyboard.3mf` | Slicer project, one group of parts per plate |
+| `paths.py` | Where the folders are |
 
 ## Build
 
 Needs Python and OpenSCAD. `build.py` uses the newest development build found in
 `%LOCALAPPDATA%\Programs\OpenSCAD\snapshot-*` (tested with 2026.11.29, Manifold
 engine), otherwise 2021.01. Set `OPENSCAD` to use another program. Running
-`layout.py` and the wiring pictures also needs Pillow.
+`layout.py` and the pictures also needs Pillow.
 
 ```powershell
-python tent.py 6
-python keycaps.py
-python build.py
-python wiring_doc.py
+python scripts/tent.py 6
+python scripts/keycaps.py
+python scripts/build.py
+python scripts/wiring_doc.py
 ```
 
 Run `tent.py` after changing `layout.py` (the argument is the slope in degrees).
-`python build.py coupon`, `parts` or `check` does only that step.
+`python scripts/build.py coupon`, `parts` or `check` does only that step.
 
-`layout.py` on its own writes `layout.png` and `layout.svg`, a flat paper-test
-drawing.
+`layout.py` on its own writes `layout.png` and `layout.svg` into `renders/`, a
+flat paper-test drawing.
 
 ## Printing
 
-`steno-keyboard.3mf` is an OrcaSlicer-ready project with five plates (coupons,
-socket boards, lid, top pieces, keycaps). It selects the user printer preset
+`steno-keyboard.3mf` is an OrcaSlicer-ready project with six plates (coupons,
+socket boards, lid, top pieces, keycaps, 2 x 2 matrix test). It selects the user printer preset
 `Bambu Lab P1S`, the smooth PEI (high temperature) plate, 0.20 mm layers and
 Bambu PLA Basic. Supports are on for `top_center` only. Rebuild it after the STL
-files change with `python make_3mf.py`.
+files change with `python scripts/make_3mf.py`. It keeps the settings you saved in
+the slicer; add `--fresh` to reset them.
 
 1. `coupon_plate`, `coupon_board`, `keycaps_fit_test` and `keycaps_pair_test`:
    pick the stem socket (1 to 3 dots, tight to loose: slots 1.25/1.10,
    1.32/1.17, 1.40/1.25 mm; set `mx_slot` in `keycaps.scad`; for Choc the dots
    are prongs, set `prong`), check switch, socket and wire-groove fit, and that
-   the tall cap moves without binding.
+   the tall cap and its stabiliser move without binding.
 2. `board_left`, `board_right`: socket pockets up, as exported.
 3. `lid` flat.
 4. `top_left`, `top_right`, `top_center` key side down, as exported.
+
+Before the socket boards, try wiring several keys on `matrix_plate` and
+`matrix_board` (plate 6): see "Test board" in [WIRING.md](wiring/WIRING.md).
 
 Keycaps (plate 5): `keycaps_body` in white and `keycaps_legend` in black, face
 down, two filaments. Print the test caps first.
@@ -125,27 +145,18 @@ between the halves with the ledges under them, then screw the halves to the lid.
 
 ## Parts
 
-| Qty | Part |
-|---|---|
-| 28 | MX switches (3-pin or 5-pin) |
-| 28 | Kailh MX hotswap sockets (CPG151101S11) |
-| 25 | [1N4148 diodes](https://arduino.ua/prod4882-diod-1n4148-do-35-200ma-100v), one per key |
-| 10 | M2 x 6 countersunk screws: 6 lid to top, 4 socket boards (3 more for the coupon) |
-| 1 | Adafruit Feather nRF52840 Express |
-| 1 | 0.91" 128x32 I2C OLED, without a soldered header |
-| 1 | Azoteq TPS43 touchpad |
-| 1 | [Li-Po 902040, 700 mAh](https://arduino.ua/prod7602-akymylyator-li-po-700mach-3-7v-formaty-902040) |
-| 1 | [JST PH 2.0 lead](https://arduino.ua/prod3251-konnektor-2-pin-s-razyomami-jst-10-sm) |
+Checklist and bill of materials: [BOM.md](BOM.md).
 
 Check battery polarity against Adafruit's before plugging it in, and check that
 the Feather's charge current suits the cell.
 
 ## Wiring
 
-Hand wired, 3 x 11 matrix on 14 pins; wires and diodes lie in grooves under the
-socket boards. See [WIRING.md](WIRING.md).
+Hand wired, one 3 x 5 or 3 x 6 matrix per half (rows of their own) on 17 pins, so
+no wire runs from one half to the other; wires and diodes lie in grooves under the
+socket boards. See [WIRING.md](wiring/WIRING.md).
 
-![Wiring schematic](wiring_schematic.png)
+![Wiring schematic](wiring/wiring_schematic.png)
 
 ## Not yet verified or designed
 
@@ -154,12 +165,14 @@ printed.
 
 - Socket thickness (1.8 mm assumed) and pocket fit; wire and diode grooves.
 - Choc version only: the diode pockets of the thumb keys and the tall keys run
-  into their sockets' pockets, so a diode may not fit (`python wiring.py` lists
+  into their sockets' pockets, so a diode may not fit (`scripts/wiring.py` lists
   them). Fix before printing Choc boards. MX is clear.
 - MX switch and stem sizes are typical published values, not measured from yours.
   Keycap height assumes a stem top 10.2 mm above the plate.
-- Tall caps on two switches: a press at one end tilts the cap and may bind. Both
-  switches add up to about twice the force when pressed in the middle.
+- Stabiliser cut-outs, wire notch and height are published or assumed values
+  (`STAB` in `switches.py`): try yours in the test plate first.
+- Tall caps on two switches (`"pair"`, Choc): a press at one end may bind, and a
+  press in the middle takes about twice the force.
 - Board screws hold in about 2.5 mm of plastic (1.5 mm with Choc and M2 x 5).
 - The thin walls of the screen end, beside the Feather.
 - OLED window size and position: measure the module.
@@ -170,4 +183,5 @@ printed.
 - The Choc version also keeps its walls round the switch (`skirt_*`).
 - Touchpad: set `pad_t` in `tent.scad` to your module (2.3 mylar assumed, glass is
   2.73); pocket fit, parts behind it, cable room and the ZMK driver are untested.
-- ZMK firmware is not started.
+- Firmware: written, not flashed. Screen and touchpad are not in it yet; see
+  [firmware/README.md](firmware/README.md).

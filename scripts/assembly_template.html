@@ -1,0 +1,595 @@
+<title>Steno Keyboard Assembly</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: a sticky 3D stage that scroll drives; captions over it, step bar below. */
+:root {
+  --bg: #eceae6;
+  --panel: rgba(250, 249, 246, 0.9);
+  --fg: #1c1d1f;
+  --muted: #62666b;
+  --line: #cfccc5;
+  --accent: #d9560b;
+  --grid: #cdc9c1;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #17181a; --panel: rgba(30, 31, 34, 0.9); --fg: #ecebe8; --muted: #9a9ea4;
+    --line: #34363a; --accent: #ff8a3d; --grid: #2c2e31; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #17181a; --panel: rgba(30, 31, 34, 0.9); --fg: #ecebe8; --muted: #9a9ea4;
+  --line: #34363a; --accent: #ff8a3d; --grid: #2c2e31; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { overflow: hidden; background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; }
+#track { position: relative; }
+#stage {
+  position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden;
+  touch-action: pan-y;
+}
+canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+canvas:active { cursor: grabbing; }
+.card {
+  position: absolute; left: max(16px, env(safe-area-inset-left, 0px));
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px)); width: min(420px, calc(100% - 32px));
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 16px 18px; backdrop-filter: blur(8px);
+}
+.card .no { font-family: var(--mono); font-size: 12px; color: var(--accent); letter-spacing: 0.08em; }
+.card h1 { margin: 4px 0 8px; font: 700 22px/1.15 var(--display); text-wrap: balance; }
+.card p { margin: 0; line-height: 1.5; color: var(--muted); max-width: 65ch; }
+.card .tip { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--fg); font-size: 14px; }
+.card .tip:empty { display: none; }
+.hint {
+  position: absolute; top: calc(14px + env(safe-area-inset-top, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px)); font-size: 12px; color: var(--muted);
+  text-align: right;
+}
+.title {
+  position: absolute; top: calc(14px + env(safe-area-inset-top, 0px));
+  left: max(16px, env(safe-area-inset-left, 0px)); font: 700 14px var(--display); letter-spacing: 0.04em;
+}
+.bar {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  background: var(--panel); border-top: 1px solid var(--line); backdrop-filter: blur(8px);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+#play {
+  flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line);
+  background: var(--bg); color: var(--fg); font-size: 13px; cursor: pointer;
+}
+#play:hover { border-color: var(--accent); color: var(--accent); }
+.scrubwrap { position: relative; flex: 1; min-width: 0; height: 34px; }
+#scrub {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: transparent;
+  -webkit-appearance: none; appearance: none; cursor: pointer;
+}
+#scrub::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--line); }
+#scrub::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+#scrub::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--accent); border: 0; }
+#scrub::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 0; }
+.tick {
+  position: absolute; top: 50%; width: 2px; height: 16px; margin: -8px 0 0 -1px;
+  background: var(--muted); border-radius: 1px; pointer-events: none;
+}
+.tick.done { background: var(--accent); }
+.steps { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.steps::-webkit-scrollbar { display: none; }
+.steps button {
+  flex: none; font: 500 12px var(--mono); padding: 5px 9px; border-radius: 6px;
+  border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer;
+  white-space: nowrap;
+}
+.steps button:hover { color: var(--fg); border-color: var(--muted); }
+.steps button[aria-current="step"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 560px) {
+  .card { bottom: calc(110px + env(safe-area-inset-bottom, 0px)); padding: 12px 14px; }
+  .card h1 { font-size: 18px; }
+  .card p { font-size: 14px; }
+  .hint { display: none; }
+}
+.parts {
+  position: absolute; top: calc(44px + env(safe-area-inset-top, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px)); width: 212px;
+  max-height: calc(100% - 200px); overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 8px 12px 10px; backdrop-filter: blur(8px); font-size: 13px;
+}
+.parts header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.parts h2 { margin: 0; font: 700 12px var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.parts .fold { font: 500 12px var(--mono); border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+.parts .presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 6px; }
+.parts .presets button { font: 500 12px var(--mono); border: 1px solid var(--line); background: transparent; color: var(--fg); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+.parts .presets button:hover, .parts .fold:hover { border-color: var(--accent); color: var(--accent); }
+.parts label { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+.parts .sw { flex: none; width: 10px; height: 10px; border-radius: 3px; border: 1px solid var(--line); }
+.parts input { accent-color: var(--accent); margin: 0; }
+.parts[data-folded] .body { display: none; }
+@media (max-width: 560px) { .parts { width: 170px; top: calc(14px + env(safe-area-inset-top, 0px)); } .title { display: none; } }
+</style>
+
+<div id="track">
+  <div id="stage">
+    <canvas id="gl" aria-label="3D assembly of the keyboard"></canvas>
+    <div class="title">STENO KEYBOARD / ASSEMBLY</div>
+    <aside class="parts" id="parts" aria-label="Parts">
+      <header><h2>Parts</h2><button class="fold" id="fold" aria-expanded="true">Hide</button></header>
+      <div class="body">
+        <div class="presets" id="presets"></div>
+        <div id="plist"></div>
+      </div>
+    </aside>
+    <div class="hint">Drag: rotate, any angle. Right-drag or Shift-drag: move. Wheel: zoom. Double-click: reset.</div>
+    <section class="card" aria-live="polite">
+      <div class="no" id="no"></div>
+      <h1 id="head"></h1>
+      <p id="text"></p>
+      <div class="tip" id="tip"></div>
+    </section>
+    <div class="bar">
+      <div class="row">
+        <button id="play" aria-label="Play or pause">&#9654;</button>
+        <div class="scrubwrap" id="scrubwrap"><input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Timeline"></div>
+      </div>
+      <div class="steps" id="steps"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>window.THREE || document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>');</script>
+<script>
+/*PARTS*/
+</script>
+<script>
+(() => {
+const STEPS = [
+  ["Socket boards", "The view starts from underneath: the pockets and grooves face down in the finished keyboard, so everything in steps 2-5 goes in from this side.", "Left half is the nearer one at first; the right is its mirror. Drag to look from any angle."],
+  ["Hotswap sockets", "Press one socket into every pocket. The two pins stand in the pocket's cut-outs; solder them to the wires later, on the bench.", "Socket holes are sized for a firm push, no tools."],
+  ["Diodes", "Each 1N4148 lies in its short pocket: plain leg to the socket contact, black stripe towards the row path. On the sockets turned the other way the diode points the other way too.", "Bend the legs now so they follow the groove."],
+  ["Column wires", "Columns first. Start each wire on the contact nearest you, bare 2-3 mm at every further contact, then run it along its own lane to the board edge.", "Rounded groove corners keep the wire from kinking."],
+  ["Row wires", "Rows go in over the columns: R0, then R1, then R2. Under each crossing the column groove dips so the row lies flat above it.", "Pre-solder each row on a flat jig, then lay it in."],
+  ["Plates and switches", "Clip the stabilisers into the plate first for the tall S and * keys, then push every switch in from above.", "Switch pins should point straight down."],
+  ["Boards onto plates", "Lift each wired board straight up onto the switch pins and screw it to the plate's standoffs from below.", "Check each pin lands in its socket before tightening."],
+  ["Lid, battery, controller", "The battery and the Feather go into the lid, and the battery's leads run round the Feather's edge to its socket. The centre piece stands on the lid and needs no screws or glue.", "The battery's plug goes into the Feather's JST socket."],
+  ["Close the case", "Lower the plates onto the lid and tighten the bolts from underneath.", "Snug is enough; the bolts only pull the halves down."],
+  ["Connect the Feather", "The shell is faded so you can see inside. Each group of wires plugs onto the Feather's header pins as a block: left columns C0-C4 on A0-A4, left rows R0-R2 on MI, RX, TX, right columns C10-C5 on 13, 12, 11, 10, 9, 6 and right rows R3-R5 on 5, SCL, SDA. The screen and touchpad share 3V, GND and the I2C bus (SDA on A5, SCL on D2); the touchpad also uses SCK and MO.", "Each half has rows of its own, so no wire runs from one half to the other. The left half uses A0-A4, MI, RX, TX; the right half 13..5, SCL, SDA."],
+  ["Keycaps and touchpad", "Press the keycaps onto the stems and drop the touchpad into its deck.", ""],
+  ["Done", "Both halves joined into one tented board. Scroll back to replay any step.", ""]
+];
+const N = STEPS.length;
+const q = (id) => document.getElementById(id);
+
+let panX = 0, panY = 0, dragAz = 0, dragEl = 0, zoom = 1, current = 0, target = 0;
+let renderer = null, scene, camera, grid, pose, place, broken = false;
+const canvas = q("gl");
+
+// ---- which parts are shown ----
+const GROUPS = [
+  ["Top plates", "#e7e6e1", ["top_left", "top_right"]],
+  ["Centre piece", "#d8d4e4", ["top_center", "touchpad"]],
+  ["Lid", "#8b939b", ["lid"]],
+  ["Pin labels", "#ffffff", ["labels"]],
+  ["Socket boards", "#2f8a80", ["board_left", "board_right"]],
+  ["Hotswap sockets", "#232326", ["sockets"]],
+  ["Switches", "#59606a", ["switch_body", "switch_tops", "stems", "pins", "stabs"]],
+  ["Diodes", "#ee9a1d", ["diodes", "diode_bands"]],
+  ["Column wires", "#2563eb", ["wires_cols", "tail_cols"]],
+  ["Row wires", "#e0342f", ["wires_r0", "wires_r1", "wires_r2", "tail_rows"]],
+  ["Screen and touchpad wires", "#ffd400", ["tail_aux"]],
+  ["Feather", "#17181b", ["feather", "feather_metal", "feather_jst"]],
+  ["Battery", "#5a7fa8", ["battery", "battery_red", "battery_black", "battery_jst"]],
+  ["Screen", "#153e75", ["oled_pcb", "oled_glass"]],
+  ["Screws", "#b8bdc3", ["lid_screws", "board_screws"]],
+  ["Keycaps", "#f3f3f0", ["caps", "legends"]]
+];
+if (PARTS.cells) GROUPS.push(["18650 cells", "#2f6fb0", ["cells", "cells_holder"]]);
+const hidden = new Set(VARIANT.hide || []);
+const boxes = GROUPS.map((g) => {
+  const l = document.createElement("label"), c = document.createElement("input"), s = document.createElement("span"), n = document.createElement("span");
+  c.type = "checkbox"; c.checked = true; s.className = "sw"; s.style.background = g[1]; n.textContent = g[0];
+  c.onchange = () => g[2].forEach((p) => (c.checked ? hidden.delete(p) : hidden.add(p)));
+  l.append(c, s, n); q("plist").appendChild(l); return c;
+});
+boxes[GROUPS.findIndex((g) => g[0] === "Pin labels")].checked = false; hidden.add("labels");   // off until asked for
+boxes.forEach((c, i) => { c.checked = !GROUPS[i][2].every((p) => hidden.has(p)); });
+const only = (names) => GROUPS.forEach((g, i) => {
+  const on = (names === null && g[0] !== "Pin labels") || (names && names.includes(g[0]));
+  boxes[i].checked = on; g[2].forEach((p) => (on ? hidden.delete(p) : hidden.add(p)));
+});
+[["All", null],
+ ["Wiring", ["Socket boards", "Hotswap sockets", "Diodes", "Column wires", "Row wires", "Switches"]],
+ ["Controller", ["Lid", "Feather", "Battery", "Screen"]]].forEach(([name, list]) => {
+  const b = document.createElement("button"); b.textContent = name; b.onclick = () => only(list);
+  q("presets").appendChild(b);
+});
+q("fold").onclick = () => {
+  const f = q("parts").toggleAttribute("data-folded");
+  q("fold").textContent = q("parts").hasAttribute("data-folded") ? "Show" : "Hide";
+  q("fold").setAttribute("aria-expanded", String(!q("parts").hasAttribute("data-folded")));
+};
+if (matchMedia("(max-width: 560px)").matches) { q("parts").setAttribute("data-folded", ""); q("fold").textContent = "Show"; }
+
+// ---- scroll, scrub, steps, play ----
+const track = q("track"), scrub = q("scrub"), stepsEl = q("steps"), play = q("play");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const chips = STEPS.map((s, i) => {
+  const b = document.createElement("button");
+  b.textContent = `${String(i + 1).padStart(2, "0")} ${s[0]}`;
+  b.onclick = () => { playing = false; setPlay(); target = i + 0.02; };
+  stepsEl.appendChild(b); return b;
+});
+const ticks = STEPS.map((s, i) => {
+  const d = document.createElement("div"); d.className = "tick"; d.title = `Step ${i + 1}: ${s[0]}`;
+  d.style.left = `calc(8px + (100% - 16px) * ${i / N})`;
+  q("scrubwrap").appendChild(d); return d;
+});
+let playing = false, shown = -1;
+function setPlay() { play.innerHTML = playing ? "&#10074;&#10074;" : "&#9654;"; }
+play.onclick = () => {
+  playing = !playing; setPlay();
+  if (playing && target >= N - 0.01) target = 0;
+};
+let scrubbing = false;
+scrub.addEventListener("pointerdown", () => { scrubbing = true; });
+addEventListener("pointerup", () => { scrubbing = false; });
+scrub.addEventListener("input", () => { playing = false; setPlay(); target = Math.min(N - 0.001, (scrub.value / 1000) * N); });
+function caption(i) {
+  if (broken || i === shown) return; shown = i;
+  const s = STEPS[i];
+  q("no").textContent = `STEP ${i + 1} OF ${N}`; q("head").textContent = s[0];
+  q("text").textContent = s[1]; q("tip").textContent = s[2];
+  chips.forEach((c, j) => { c.toggleAttribute("aria-current", j === i); if (j === i) c.setAttribute("aria-current", "step"); else c.removeAttribute("aria-current"); });
+  chips[i].scrollIntoView({ block: "nearest", inline: "center", behavior: "auto" });
+}
+try {
+// ---- scene ----
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); }
+catch (e) { renderer = new THREE.WebGLRenderer({ canvas, alpha: true }); }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+scene = new THREE.Scene();
+camera = new THREE.PerspectiveCamera(32, 1, 5, 4000);
+camera.up.set(0, 0, 1);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.85));
+const sun = new THREE.DirectionalLight(0xffffff, 0.9); sun.position.set(-200, -300, 500); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.35); fill.position.set(300, 200, -200); scene.add(fill);
+
+const COLOUR = {
+  top_left: 0xe7e6e1, top_right: 0xe7e6e1, top_center: 0xd8d4e4, lid: 0x8b939b,
+  board_left: 0x2f8a80, board_right: 0x2f8a80, sockets: 0x232326,
+  switch_body: 0x3c3f45, switch_tops: 0x59606a, stems: 0xd8362f, pins: 0xc8a251, stabs: 0x55575c,
+  feather: 0x17181b, feather_metal: 0xc9ccd1, feather_jst: 0xf1efe8,
+  battery: 0x5a7fa8, battery_red: 0xd03a30, battery_black: 0x151515, battery_jst: 0xf1efe8,
+  oled_pcb: 0x153e75, oled_glass: 0x050607, touchpad: 0x111214, cells: 0x2f6fb0, cells_holder: 0x2a2b2e,
+  diodes: 0xee9a1d, diode_bands: 0xf4f1e8, wires_cols: 0x2563eb, wires_r0: 0xe0342f, wires_r1: 0x84c441,
+  wires_r2: 0xb25fe0, lid_screws: 0xb8bdc3, board_screws: 0xb8bdc3, caps: 0xf3f3f0, legends: 0x151515
+};
+const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const meshes = {};
+for (const [name, p] of Object.entries(PARTS)) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(b64(p.v).buffer), 3));
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array(b64(p.i).buffer), 1));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+    color: COLOUR[name], flatShading: true, roughness: name === "legends" ? 0.9 : 0.6,
+    metalness: /screws|pins|metal/.test(name) ? 0.7 : 0.05, transparent: true, opacity: 0,
+    polygonOffset: name === "legends", polygonOffsetFactor: -2, polygonOffsetUnits: -2
+  }));
+  g.computeBoundingBox();
+  meshes[name] = m;
+}
+const box = new THREE.Box3();
+for (const n of ["top_left", "top_right", "lid", "caps"]) box.union(meshes[n].geometry.boundingBox);
+const centre = box.getCenter(new THREE.Vector3());
+const R = Math.max(...box.getSize(new THREE.Vector3()).toArray());
+
+// pivots: the boards flip on the bench, the lid group rises from below
+const bench = new THREE.Group(), lidGroup = new THREE.Group();
+const bb = new THREE.Box3();
+for (const n of ["board_left", "board_right"]) bb.union(meshes[n].geometry.boundingBox);
+const bc = bb.getCenter(new THREE.Vector3());
+bench.position.copy(bc);
+if (PARTS.cells) { /* the 18650 cells ride with the lid */ }
+const BENCH = ["board_left", "board_right", "sockets", "diodes", "diode_bands", "wires_cols", "wires_r0", "wires_r1", "wires_r2", "board_screws"];
+const LID = ["lid", "battery", "battery_red", "battery_black", "battery_jst", "feather", "feather_metal", "feather_jst", "top_center", "oled_pcb", "oled_glass"].concat(PARTS.cells ? ["cells", "cells_holder"] : []);
+for (const n of Object.keys(meshes)) {
+  const m = meshes[n];
+  m.userData.base = new THREE.Vector3();
+  if (BENCH.includes(n)) { m.userData.base.copy(bc).multiplyScalar(-1); bench.add(m); }
+  else if (LID.includes(n)) lidGroup.add(m);
+  else scene.add(m);
+  m.position.copy(m.userData.base);
+}
+scene.add(bench, lidGroup);
+grid = new THREE.GridHelper(900, 30, 0x888888, 0x888888);
+grid.rotation.x = Math.PI / 2; grid.position.set(centre.x, centre.y, box.min.z - 125);
+grid.material.transparent = true; grid.material.opacity = 0.22; scene.add(grid);
+
+// ---- wire tails: every wire from the boards, the screen and the touchpad to its Feather pin ----
+const tails = new THREE.Group(), pinLabels = new THREE.Group(); scene.add(tails, pinLabels);
+const wireSet = { cols: new THREE.Group(), rows: new THREE.Group(), aux: new THREE.Group(), pins: new THREE.Group() };
+Object.values(wireSet).forEach((g) => tails.add(g));
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+function fillet(pts, r) {
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i - 1], b = pts[i], c = pts[i + 1];
+    const k = Math.min(r, a.distanceTo(b) / 2, b.distanceTo(c) / 2);
+    const p = b.clone().add(a.clone().sub(b).setLength(k)), q = b.clone().add(c.clone().sub(b).setLength(k));
+    for (let s = 0; s <= 8; s++) {
+      const f = s / 8;
+      out.push(p.clone().multiplyScalar((1 - f) * (1 - f)).add(b.clone().multiplyScalar(2 * f * (1 - f))).add(q.clone().multiplyScalar(f * f)));
+    }
+  }
+  out.push(pts[pts.length - 1]); return out;
+}
+function addWire(pts, colour, radius, bend, set) {
+  const line = fillet(pts, bend);
+  const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line, false, "catmullrom", 0), line.length * 3, radius, 6);
+  set.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: colour, roughness: 0.5, transparent: true, opacity: 0 })));
+}
+// Rows and columns: from where each wire leaves its board straight to its plug-in block on
+// the Feather's header, in the same order as the pins so that none cross.
+const FACE = 11.58;                       // the plug blocks' outer face, from the middle
+AUX.blocks.forEach((b) => {
+  const hi = Math.max(...b.y), lo = Math.min(...b.y);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(2.6, hi - lo + 2.54, 4.5),
+    new THREE.MeshStandardMaterial({ color: 0x161618, roughness: 0.55, transparent: true, opacity: 0 }));
+  m.position.set(b.h * 10.16, (hi + lo) / 2, 15.7 + 2.25); wireSet.pins.add(m);
+});
+const BLUE = 0x2563eb, ROW_COLOURS = [0xe0342f, 0x84c441, 0xb25fe0];
+const ROW_COLOUR = new Proxy({}, { get: (_, n) => ROW_COLOURS[Number(n.slice(1)) % 3] });
+const RANK = new Proxy({}, { get: (_, n) => Number(n.slice(1)) % 3 });
+const rightCols = TAILS.filter((w) => w.net[0] === "C" && w.side === 1).sort((p, q) => p.e[1] - q.e[1]).map((w) => w.net);
+TAILS.forEach((w) => {
+  const e = V(...w.e), pin = V(...w.p), h = w.header, s = w.side, xo = h * FACE;
+  if (w.net[0] === "C") {
+    if (s < 0) {                               // short hop, no two wires close
+      addWire([e, V(e.x - s * 0.7, e.y, 17.2), V(xo, pin.y, 17.2)], BLUE, 0.38, 1.2, wireSet.cols);
+    } else {                                   // a long way down the gap: nested, in three layers
+      const rank = rightCols.indexOf(w.net), lane = e.x - s * (0.25 + 0.3 * rank), z = 16.6 + (rank % 3);
+      addWire([e, V(lane, e.y, z), V(lane, pin.y, z), V(xo, pin.y, z)], BLUE, 0.38, 1.2, wireSet.cols);
+    }
+    return;
+  }
+  const r = RANK[w.net], c = ROW_COLOUR[w.net];
+  if (s === h) { addWire([e, V(e.x - s * 0.7, e.y, 17.2), V(xo, pin.y, 17.2)], c, 0.38, 1.2, wireSet.rows); return; }
+  // the right half's rows: out over its board, round the Feather's far end, back to the left
+  // half's exit, where they join that row
+  const left = TAILS.find((x) => x.net === w.net && x.side < 0), bl = V(...left.e);   // (shared rows only)
+  const out = 0.9 + 0.6 * (2 - r), lane = AUX.channel.lanes[2 - r], zc = AUX.channel.z;
+  const xr = e.x + s * out, xl = bl.x - out;
+  addWire([e, V(xr, e.y, 15.4), V(xr, e.y, zc), V(xr, lane, zc), V(xl, lane, zc), V(xl, bl.y, zc), V(xl, bl.y, 15.4), bl],
+    c, 0.38, 1.0, wireSet.rows);
+});
+// Screen and touchpad: three flat layers above the pins, each laid out so wires in
+// it never cross.
+{
+  const P = (n) => V(...AUX.pins[n].p), lane = { "3V": -16.2, GND: -15.5 };
+  const colour = { "3V": 0xff9f43, GND: 0x4a4a4e, SDA: 0xffd400, SCL: 0x20c5b5, RDY: 0xff7ab8, NRST: 0xd9d9d9 };
+  const oy = AUX.oled_end + 0.3, ty = AUX.pad_edge - 0.3, oz = AUX.peak - 1.5 - 1.2 + 0.05, tz = AUX.peak - 2.3 - 0.3;
+  const down = (pin, z) => [V(pin.x, pin.y, z), V(pin.x, pin.y, pin.z - 0.9)];
+  const wire = (net, src, y, plane, z0, fan) => {       // out along y=fan, to the lane, along it to the pin
+    const pin = P(net), l = lane[net], y1 = y + fan;
+    addWire([V(src, y, z0), V(src, y, plane), V(src, y1, plane), V(l, y1, plane), V(l, pin.y, plane), ...down(pin, plane)], colour[net], 0.2, 1.2, wireSet.aux);
+  };
+  const direct = (net, src, plane) => {                 // short: straight to a pin at the far end
+    const pin = P(net);
+    addWire([V(src, ty, tz), V(src, ty, plane), V(src, pin.y, plane), ...down(pin, plane)], colour[net], 0.2, 1.2, wireSet.aux);
+  };
+  const diag = (net, sx, sy, sz, plane) => {           // straight across to a pin, in one flat layer
+    const pin = P(net);
+    addWire([V(sx, sy, sz), V(sx, sy, plane), V(pin.x, pin.y, plane), ...down(pin, plane)], colour[net], 0.2, 1.2, wireSet.aux);
+  };
+  // touchpad: signals and I2C in the lowest layer, left to right in the order of their pins' heights
+  diag("SDA", -4.5, ty, tz, 19.1); diag("RDY", -1.5, ty, tz, 19.1);
+  diag("NRST", 1.5, ty, tz, 19.1); diag("SCL", 4.5, ty, tz, 19.1);
+  wire("3V", -7.5, ty, 19.6, tz, 0); wire("GND", -6.0, ty, 19.6, tz, 0.9);   // touchpad power
+  // screen: power round the outside, I2C straight across, in the top layer
+  wire("3V", -4.5, oy, 20.1, oz, 0); wire("GND", -1.5, oy, 20.1, oz, 0.8);
+  diag("SDA", 1.5, oy, oz, 20.1); diag("SCL", 4.5, oy, oz, 20.1);
+}
+// the pins the wires end on, so that the ends are never loose when the Feather is hidden
+{
+  const spots = new Map();
+  TAILS.forEach((w) => spots.set(w.p[0] + "," + w.p[1], w.p));
+  Object.values(AUX.pins).forEach((x) => spots.set(x.p[0] + "," + x.p[1], x.p));
+  const post = new THREE.MeshStandardMaterial({ color: 0xc8a251, metalness: 0.7, roughness: 0.35, transparent: true, opacity: 0 });
+  spots.forEach((p) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 5.1, 10), post.clone());
+    m.rotation.x = Math.PI / 2; m.position.set(p[0], p[1], 16.2); wireSet.pins.add(m);
+  });
+}
+// pin labels (off until switched on in the Parts panel)
+{
+  const seen = new Set();
+  TAILS.forEach((w) => {
+    if (seen.has(w.pin)) return; seen.add(w.pin);
+    const nets = TAILS.filter((x) => x.pin === w.pin).map((x) => x.net).filter((n, i, a) => a.indexOf(n) === i).join("/");
+    const c = document.createElement("canvas"); c.width = 192; c.height = 64;
+    const g = c.getContext("2d"); g.font = "bold 40px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    const text = `${w.pin}  ${nets}`;
+    g.lineWidth = 8; g.strokeStyle = "#000"; g.strokeText(text, 96, 32); g.fillStyle = "#fff"; g.fillText(text, 96, 32);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false, opacity: 0 }));
+    sp.scale.set(15, 5, 1); sp.position.set(w.header * 24, w.p[1], 19); pinLabels.add(sp);
+  });
+}
+
+// ---- timeline: [time, value] keys per property, smooth between them ----
+const K = (...k) => k;
+const SW = { o: K([5.5, 0], [5.6, 1]), z: K([5.5, 60], [5.95, 0]) };
+const BAT = { o: K([7.3, 0], [7.4, 1]), z: K([7.3, 40], [7.65, 0]) };
+const FEA = { o: K([7.6, 0], [7.7, 1]), z: K([7.6, 40], [7.9, 0]) };
+const CEN = { o: K([7.85, 0], [7.95, 1]), z: K([7.85, 60], [8.0, 0]) };
+const CON = { o: K([7.9, 0], [8.0, 1]), z: K([7.9, 0]) };
+const DIO = { o: K([2, 0], [2.15, 1]), z: K([2, -30], [2.7, 0]) };
+const T = {
+  board_left: { o: K([0, 0], [0.35, 1]), z: K([0, 25], [0.6, 0]) },
+  board_right: { o: K([0, 0], [0.35, 1]), z: K([0, 25], [0.6, 0]) },
+  sockets: { o: K([1, 0], [1.15, 1]), z: K([1, -35], [1.7, 0]) },
+  diodes: DIO, diode_bands: DIO,
+  wires_cols: { o: K([3, 0], [3.2, 1]), z: K([3, -12], [3.8, 0]) },
+  wires_r0: { o: K([4, 0], [4.1, 1]), z: K([4, -12], [4.3, 0]) },
+  wires_r1: { o: K([4.33, 0], [4.43, 1]), z: K([4.33, -12], [4.63, 0]) },
+  wires_r2: { o: K([4.66, 0], [4.76, 1]), z: K([4.66, -12], [4.95, 0]) },
+  board_screws: { o: K([6.65, 0], [6.75, 1]), z: K([6.65, -30], [6.95, 0]) },
+  top_left: { o: K([5, 0], [5.15, 1]), z: K([5, 45], [5.55, 0]) },
+  top_right: { o: K([5, 0], [5.15, 1]), z: K([5, 45], [5.55, 0]) },
+  switch_body: SW, switch_tops: SW, stems: SW, pins: SW, stabs: SW,
+  lid: { o: K([7, 0], [7.15, 1]), z: K([7, 0]) },
+  battery: BAT, battery_red: CON, battery_black: CON, battery_jst: CON,
+  feather: FEA, feather_metal: FEA, feather_jst: FEA,
+  top_center: CEN, oled_pcb: CEN, oled_glass: CEN,
+  lid_screws: { o: K([8.65, 0], [8.75, 1]), z: K([8.65, -35], [9.0, 0]) },
+  touchpad: { o: K([10, 0], [10.15, 1]), z: K([10, 25], [10.4, 0]) },
+  caps: { o: K([10.3, 0], [10.4, 1]), z: K([10.3, 70], [10.9, 0]) },
+  legends: { o: K([10.3, 0], [10.4, 1]), z: K([10.3, 70], [10.9, 0]) }
+};
+if (PARTS.cells) { T.cells = BAT; T.cells_holder = BAT; }
+const BENCH_Z = K([0, -70], [6, -70], [6.65, 0]);
+const BENCH_RX = K([0, 0]);
+const LID_Z = K([0, -130], [8, -130], [8.65, 0]);
+// camera: [time, azimuth deg, elevation deg, distance (x R), target z]
+const CAM = K([0, -50, -55, 1.5, -70], [1.5, -40, -60, 1.2, -70], [4.5, -30, -62, 1.15, -70],
+  [5.3, -40, 14, 2.1, -40], [6.0, -35, -8, 2.2, -35], [6.9, -35, -22, 2.2, -35],
+  [7.5, -55, -12, 2.4, -60], [8.5, -45, 12, 1.9, -15], [9.5, -30, 66, 0.62, 10],
+  [10.5, -42, 34, 1.45, 0], [11, -40, 30, 1.7, 0], [12, 320, 30, 1.7, 0]);
+const GHOST = new Set(["top_left", "top_right", "top_center", "lid", "switch_body", "switch_tops",
+  "stems", "stabs", "touchpad", "oled_pcb", "oled_glass", "lid_screws"]);
+const LID_SEE_THROUGH = 0.5;      // the lid stays visible: the wire channel is in it
+const GHOST_K = K([8.8, 0], [9.2, 1], [9.85, 1], [10.15, 0]);
+const TAIL_K = K([9.0, 0], [9.35, 1], [9.9, 1], [10.1, 1]);
+
+const ease = (x) => x * x * (3 - 2 * x);
+function at(keys, t) {
+  if (t <= keys[0][0]) return keys[0].slice(1);
+  const last = keys[keys.length - 1];
+  if (t >= last[0]) return last.slice(1);
+  for (let i = 1; i < keys.length; i++) if (t < keys[i][0]) {
+    const a = keys[i - 1], b = keys[i], f = ease((t - a[0]) / (b[0] - a[0]));
+    return a.slice(1).map((v, j) => v + (b[j + 1] - v) * f);
+  }
+}
+pose = (t) => {
+  bench.position.z = bc.z + at(BENCH_Z, t)[0];
+  bench.rotation.x = at(BENCH_RX, t)[0];
+  lidGroup.position.z = at(LID_Z, t)[0];
+  const ghost = at(GHOST_K, t)[0], tailO = at(TAIL_K, t)[0];
+  const on = (g, name) => { g.visible = tailO > 0.01 && !hidden.has(name); };
+  on(wireSet.cols, "tail_cols"); on(wireSet.rows, "tail_rows"); on(wireSet.aux, "tail_aux");
+  wireSet.pins.visible = tailO > 0.01 && (wireSet.cols.visible || wireSet.rows.visible || wireSet.aux.visible);
+  tails.visible = tailO > 0.01;
+  pinLabels.visible = tailO > 0.01 && !hidden.has("labels");
+  tails.traverse((c) => { if (c.material) c.material.opacity = tailO; });
+  pinLabels.children.forEach((c) => { c.material.opacity = tailO; });
+  for (const [n, tr] of Object.entries(T)) {
+    const m = meshes[n]; let o = at(tr.o, t)[0];
+    if (GHOST.has(n)) o *= 1 - (n === "lid" ? LID_SEE_THROUGH : 0.88) * ghost;
+    m.visible = o > 0.01 && !hidden.has(n);
+    m.material.opacity = o;
+    m.material.depthWrite = o > 0.98;
+    m.position.z = m.userData.base.z + at(tr.z, t)[0];
+  }
+}
+
+// ---- camera with drag offsets ----
+place = (t) => {
+  const [az, el, dist, tz] = at(CAM, t);
+  const a = (az + dragAz) * Math.PI / 180, e = Math.max(-88, Math.min(88, el + dragEl)) * Math.PI / 180;
+  const d = dist * R * 1.35 * zoom;
+  camera.position.set(centre.x + d * Math.cos(e) * Math.cos(a), centre.y + d * Math.cos(e) * Math.sin(a), tz + d * Math.sin(e));
+  camera.lookAt(centre.x, centre.y, tz);
+  if (panX || panY) {          // slide the whole view sideways and up/down
+    camera.updateMatrixWorld();
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    const off = right.multiplyScalar(panX).add(up.multiplyScalar(panY));
+    camera.position.add(off);
+    camera.lookAt(new THREE.Vector3(centre.x, centre.y, tz).add(off));
+  }
+}
+let down = null;
+let panning = false;
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+canvas.addEventListener("pointerdown", (e) => {
+  down = [e.clientX, e.clientY]; panning = e.button !== 0 || e.shiftKey || e.ctrlKey;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!down) return;
+  const dx = e.clientX - down[0], dy = e.clientY - down[1];
+  if (panning) {
+    const k = (zoom * R * 1.35 * 1.6) / canvas.clientHeight;   // mm per pixel at the target
+    panX -= dx * k; panY += dy * k;
+  } else { dragAz -= dx * 0.4; dragEl += dy * 0.3; }
+  down = [e.clientX, e.clientY];
+});
+canvas.addEventListener("pointerup", () => { down = null; });
+canvas.addEventListener("dblclick", () => { dragAz = 0; dragEl = 0; panX = 0; panY = 0; zoom = 1; });
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  zoom = Math.max(0.25, Math.min(3, zoom * Math.exp(e.deltaY * 0.0012)));
+}, { passive: false });
+
+
+  window.asmView = (az, el, z, px, py) => { dragAz = az; dragEl = el; zoom = z; panX = px; panY = py; };   // for testing
+  window.asmGo = (x) => { target = x; current = x; };
+  window.asmWires = wireSet;
+  window.asmMeshes = meshes;
+  window.asmOnly = only; window.asmBoxes = boxes;
+  window.asmShot = (w, h, name, port) => new Promise((ok, fail) => {   // a large still, posted to a local server
+    const old = [canvas.clientWidth, canvas.clientHeight];
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    pose(current); place(current); renderer.render(scene, camera);
+    canvas.toBlob((blob) => {
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(old[0], old[1], false);
+      camera.aspect = old[0] / old[1]; camera.updateProjectionMatrix();
+      fetch(`http://localhost:${port}/${name}`, { method: "POST", body: blob })
+        .then(() => ok("saved " + name + " " + blob.size)).catch((e) => fail(String(e)));
+    }, "image/png");
+  });
+
+} catch (e) {
+  renderer = null; broken = true;
+  q("no").textContent = "ERROR"; q("head").textContent = "The 3D view could not start";
+  q("text").textContent = String((e && e.message) || e);
+  q("tip").textContent = "This browser could not start WebGL. Try Chrome or Edge, or in Firefox open about:config and set webgl.force-enabled to true, and check that hardware acceleration is on.";
+}
+function resize() {
+  if (!renderer) return;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize); resize();
+
+let last = performance.now();
+function frame(now) {
+  const dt = (now - last) / 1000; last = now;
+  if (playing) {
+    target = Math.min(N - 0.001, target + dt / 4.5);
+    if (target >= N - 0.01) { playing = false; setPlay(); }
+  }
+  current = reduce ? target : current + (target - current) * Math.min(1, dt * 9);
+  if (renderer) {
+    pose(current); place(current);
+    grid.visible = camera.position.z > grid.position.z + 5;
+  }
+  caption(Math.min(N - 1, Math.floor(target + 0.02)));
+  ticks.forEach((d, i) => d.classList.toggle("done", i <= target + 0.02));
+  if (!scrubbing) scrub.value = Math.round((target / N) * 1000);
+  if (renderer) renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>

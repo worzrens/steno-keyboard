@@ -1,0 +1,4 @@
+---
+include:
+  - board: adafruit_feather_nrf52840/nrf52840/uf2
+    shield: steno_keyboard
