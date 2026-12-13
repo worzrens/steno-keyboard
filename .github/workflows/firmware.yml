@@ -16,7 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         # lean: the same without sleep, battery reporting and n-key rollover, to find a culprit
-        variant: [full, lean]
+        # blinky, usbhid: plain Zephyr samples for this board, to tell whether ZMK or the board setup is at fault
+        variant: [full, lean, blinky, usbhid]
     container: zmkfirmware/zmk-build-arm:stable
     steps:
       - uses: actions/checkout@v4
@@ -31,10 +32,16 @@ jobs:
         run: |
           printf 'CONFIG_ZMK_SLEEP=n\nCONFIG_ZMK_HID_REPORT_TYPE_NKRO=n\nCONFIG_ZMK_BATTERY_REPORTING=n\n' >> firmware/steno_keyboard.conf
           sed -i '/zmk,battery = /d' firmware/boards/shields/steno_keyboard/steno_keyboard.overlay
-      - name: Build
+      - name: Build ZMK
+        if: matrix.variant == 'full' || matrix.variant == 'lean'
         run: >
           west build -s zmk/app -d build -b adafruit_feather_nrf52840/nrf52840/uf2
           -- -DZMK_CONFIG="$GITHUB_WORKSPACE/firmware" -DSHIELD=steno_keyboard
+      - name: Build Zephyr sample
+        if: matrix.variant == 'blinky' || matrix.variant == 'usbhid'
+        run: |
+          if [ "${{ matrix.variant }}" = blinky ]; then s=zephyr/samples/basic/blinky; else s=zephyr/samples/subsys/usb/hid-keyboard; fi
+          west build -s $s -d build -b adafruit_feather_nrf52840/nrf52840/uf2
       - uses: actions/upload-artifact@v4
         with:
           name: steno_keyboard-${{ matrix.variant }}-zmk
