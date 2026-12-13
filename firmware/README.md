@@ -21,7 +21,7 @@ The build runs on GitHub, nothing to install:
 1. Push this repository. `.github/workflows/firmware.yml` runs on every change
    under `firmware/` (or start it by hand under Actions > Build firmware).
 2. Open the finished run and download the artifact
-   `steno_keyboard-adafruit_feather_nrf52840_nrf52840_uf2-zmk`; it holds the `.uf2`.
+   `steno_keyboard-adafruit_feather_nrf52840_nrf52840_uf2-zmk`; it holds `zmk.uf2`.
 
 ## Flash
 
@@ -29,6 +29,24 @@ The build runs on GitHub, nothing to install:
 2. Press its RESET button twice quickly. A drive called `FTHR840BOOT` appears and the
    red LED pulses.
 3. Copy the `.uf2` onto it. The drive vanishes and the keyboard restarts.
+
+ZMK lights no LED; the orange `CHG` LED flickers whenever no battery is plugged in. The
+keyboard shows up on the computer as a USB keyboard.
+
+### If nothing starts after flashing
+
+The bootloader needs the SoftDevice (S140 6.1.1, flash `0x0`-`0x26000`) to start any app.
+If it is damaged (an image linked at `0x0` overwrites it), the drive still works but no
+firmware runs, not even CircuitPython. `INFO_UF2.TXT` may still say `S140 6.1.1`: it only
+checks the SoftDevice's header. The `update-…_nosd.uf2` does not repair it. Reinstall
+SoftDevice and bootloader over USB serial instead:
+
+1. `pip install adafruit-nrfutil`
+2. Download `feather_nrf52840_express_bootloader-<version>_s140_6.1.1.zip` from
+   https://github.com/adafruit/Adafruit_nRF52_Bootloader/releases
+3. Double-tap RESET, find the Feather's COM port (Device Manager), then run
+   `adafruit-nrfutil --verbose dfu serial --package <zip> -p COMx -b 115200 --singlebank`
+4. Flash `zmk.uf2` again.
 
 ## Test the wiring first
 
@@ -72,11 +90,8 @@ files it writes.
 
 ## Not verified
 
-- Nothing has been flashed to a keyboard. The pin numbers come from `scripts/wiring.py`
-  (Zephyr's `feather_connector.dtsi`).
-- Whether the Feather's bootloader takes this build: the Feather ships with the
-  Adafruit UF2 bootloader (SoftDevice S140 v6); if `INFO_UF2.TXT` on the drive says
-  otherwise, tell me.
+- Flashed and typing over USB (bootloader 0.11.0, S140 6.1.1). Once, after about 5
+  minutes, the keyboard dropped off USB until replugged; not reproduced yet.
 - Deep sleep and waking by key on this board, and the battery percentage (read from
   the Feather's own divider on P0.29).
 - Rows `R1` and `R2` share the Feather's UART pins and `R4`, `R5` its I2C pins; the

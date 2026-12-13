@@ -1,4 +1,0 @@
-/* Run the core regulator in LDO mode instead of DC/DC. */
-&reg1 {
-    regulator-initial-mode = <NRF5X_REG_MODE_LDO>;
-};
