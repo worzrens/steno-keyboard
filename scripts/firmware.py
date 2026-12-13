@@ -220,7 +220,7 @@ def keymap():
         bt_clear: bt_clear {{
             compatible = "zmk,behavior-macro";
             #binding-cells = <0>;
-            bindings = <&macro_tap &bt BT_CLR 0>;
+            bindings = <&macro_tap &bt BT_CLR>;
         }};
     }};
 
