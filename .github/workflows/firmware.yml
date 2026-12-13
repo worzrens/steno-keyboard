@@ -7,10 +7,25 @@ on:
     paths: ["firmware/**", ".github/workflows/firmware.yml"]
   workflow_dispatch:
 
+# Not ZMK's reusable workflow: its "explicit ZMK compat" check aborts (sh -e) for boards that have
+# no ZMK variant, which marks a good build as failed and skips the artifact.
 jobs:
   build:
-    # pinned to the same ZMK revision as firmware/west.yml
-    uses: zmkfirmware/zmk/.github/workflows/build-user-config.yml@603bc3c75759ae59ead26d7e772f91157833a2e8
-    with:
-      config_path: firmware
-      build_matrix_path: firmware/build.yaml
+    runs-on: ubuntu-latest
+    container: zmkfirmware/zmk-build-arm:stable
+    steps:
+      - uses: actions/checkout@v4
+      - name: West init and update (ZMK revision is pinned in firmware/west.yml)
+        run: |
+          git config --global --add safe.directory '*'
+          west init -l firmware
+          west update --fetch-opt=--filter=tree:0
+          west zephyr-export
+      - name: Build
+        run: >
+          west build -s zmk/app -d build -b adafruit_feather_nrf52840/nrf52840/uf2
+          -- -DZMK_CONFIG="$GITHUB_WORKSPACE/firmware" -DSHIELD=steno_keyboard
+      - uses: actions/upload-artifact@v4
+        with:
+          name: steno_keyboard-adafruit_feather_nrf52840_nrf52840_uf2-zmk
+          path: build/zephyr/zmk.uf2
