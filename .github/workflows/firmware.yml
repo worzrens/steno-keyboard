@@ -12,6 +12,11 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # lean: the same without sleep, battery reporting and n-key rollover, to find a culprit
+        variant: [full, lean]
     container: zmkfirmware/zmk-build-arm:stable
     steps:
       - uses: actions/checkout@v4
@@ -21,11 +26,16 @@ jobs:
           west init -l firmware
           west update --fetch-opt=--filter=tree:0
           west zephyr-export
+      - name: Lean variant
+        if: matrix.variant == 'lean'
+        run: |
+          printf 'CONFIG_ZMK_SLEEP=n\nCONFIG_ZMK_HID_REPORT_TYPE_NKRO=n\nCONFIG_ZMK_BATTERY_REPORTING=n\n' >> firmware/steno_keyboard.conf
+          sed -i '/zmk,battery = /d' firmware/boards/shields/steno_keyboard/steno_keyboard.overlay
       - name: Build
         run: >
           west build -s zmk/app -d build -b adafruit_feather_nrf52840/nrf52840/uf2
           -- -DZMK_CONFIG="$GITHUB_WORKSPACE/firmware" -DSHIELD=steno_keyboard
       - uses: actions/upload-artifact@v4
         with:
-          name: steno_keyboard-adafruit_feather_nrf52840_nrf52840_uf2-zmk
+          name: steno_keyboard-${{ matrix.variant }}-zmk
           path: build/zephyr/zmk.uf2
