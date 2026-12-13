@@ -10,7 +10,7 @@
     chosen {
         zmk,kscan = &kscan0;
         zmk,physical-layout = &physical_layout0;
-        zmk,battery = &vbatt;
+        zmk,battery = &zmk_vbatt;
     };
 
     kscan0: kscan0 {
@@ -64,9 +64,15 @@
     };
 };
 
-/* The Feather's battery divider (P0.29, 2 x 100 k) read by ZMK instead of Zephyr's driver. */
-&vbatt {
-    compatible = "zmk,battery-voltage-divider";
+/* The Feather's battery divider (P0.29, 2 x 100 k), read by ZMK. The board's own vbatt node
+   has no label, so this is a second node on the same ADC channel. */
+/ {
+    zmk_vbatt: zmk_vbatt {
+        compatible = "zmk,battery-voltage-divider";
+        io-channels = <&adc 5>;
+        output-ohms = <100000>;
+        full-ohms = <(100000 + 100000)>;
+    };
 };
 
 /* The board turns on peripherals whose pins are now rows: UART (RX, TX), I2C (SDA, SCL),
